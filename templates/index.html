@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- HERO -->
+<section class="hero">
+  <p class="eyebrow">A little photo booth for big memories</p>
+  <h1>Little moments,<br>beautifully kept.</h1>
+  <p class="hero-text">Step into the booth, strike a pose, and take home a photo strip made just for you.</p>
+  <a class="btn btn-primary" href="{{ url_for('booth') }}">Start Photo Booth</a>
+  <a class="btn btn-ghost" href="{{ url_for('wall') }}">Visit the Memory Wall</a>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="section">
+  <h2 class="section-title">How it works</h2>
+  <p class="section-sub">Three easy steps from camera to keepsake.</p>
+  <div class="steps">
+    <div class="step">
+      <span class="step-num">01</span>
+      <h3>Pose</h3>
+      <p>Allow your camera, pick a countdown and a filter, then take 3 or 4 shots.</p>
+    </div>
+    <div class="step">
+      <span class="step-num">02</span>
+      <h3>Style</h3>
+      <p>Choose a layout, frame, colour, stickers and a little text or date.</p>
+    </div>
+    <div class="step">
+      <span class="step-num">03</span>
+      <h3>Keep</h3>
+      <p>Download your strip, and only if you want to, share it on the Memory Wall.</p>
+    </div>
+  </div>
+</section>
+
+<!-- STRIP STYLES -->
+<section class="section section-alt">
+  <h2 class="section-title">Photo strip styles</h2>
+  <p class="section-sub">A few of the looks you'll be able to choose from.</p>
+  <div class="strip-row">
+
+    <div class="strip-card">
+      <div class="strip" style="--bg:#faf5ee; --frame:#6b4f3f;">
+        <i></i><i></i><i></i><i></i>
+      </div>
+      <h3>Classic Cream</h3>
+    </div>
+
+    <div class="strip-card">
+      <div class="strip" style="--bg:#f1d9d6; --frame:#c98f8f;">
+        <i></i><i></i><i></i><i></i>
+      </div>
+      <h3>Dusty Rose</h3>
+    </div>
+
+    <div class="strip-card">
+      <div class="strip" style="--bg:#cfc4dc; --frame:#6b4f3f;">
+        <i></i><i></i><i></i>
+      </div>
+      <h3>Soft Lavender</h3>
+    </div>
+
+    <div class="strip-card">
+      <div class="strip" style="--bg:#eadfce; --frame:#3b2c25;">
+        <i></i><i></i><i></i><i></i>
+      </div>
+      <h3>Warm Beige</h3>
+    </div>
+
+  </div>
+</section>
+
+<!-- MEMORY WALL TEASER -->
+<section class="section">
+  <h2 class="section-title">The Memory Wall</h2>
+  <p class="section-sub">A shared gallery of strips pinned up by visitors. Sharing is always your choice.</p>
+  <div class="wall-preview">
+    <figure class="pin" style="--tilt:-4deg;">
+      <span class="tape"></span>
+      <div class="pin-photo p1"></div>
+      <figcaption>Example · "Best day ever"</figcaption>
+    </figure>
+    <figure class="pin" style="--tilt:3deg;">
+      <span class="tape"></span>
+      <div class="pin-photo p2"></div>
+      <figcaption>Example · "Us, always"</figcaption>
+    </figure>
+    <figure class="pin" style="--tilt:-2deg;">
+      <span class="tape"></span>
+      <div class="pin-photo p3"></div>
+      <figcaption>Example · "Golden hour"</figcaption>
+    </figure>
+  </div>
+  <div class="center">
+    <a class="btn btn-primary" href="{{ url_for('wall') }}">Explore the Wall</a>
+  </div>
+</section>
+
+<!-- FINAL CALL -->
+<section class="cta">
+  <h2>Ready when you are.</h2>
+  <a class="btn btn-light" href="{{ url_for('booth') }}">Start Photo Booth</a>
+</section>
+
+{% endblock %}

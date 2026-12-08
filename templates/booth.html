@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Photo Booth · Memory Booth{% endblock %}
+{% block content %}
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/builder.css') }}">
+
+<section class="booth">
+  <h1>Photo Booth</h1>
+  <p class="booth-sub">Allow camera access, get comfortable, and smile.</p>
+
+  <div class="camera-box">
+    <video id="video" autoplay playsinline muted></video>
+    <div id="camera-placeholder" class="camera-placeholder">
+      <p>Your camera is off</p>
+    </div>
+    <div id="shot-badge" class="shot-badge" hidden></div>
+    <div id="countdown" class="countdown" hidden></div>
+    <div id="flash" class="flash"></div>
+  </div>
+
+  <p id="camera-message" class="camera-message"></p>
+
+  <div class="booth-controls">
+    <button id="start-btn" class="btn btn-primary">Start Camera</button>
+    <button id="switch-btn" class="btn btn-ghost" hidden>Switch Camera</button>
+    <button id="stop-btn" class="btn btn-ghost" hidden>Stop Camera</button>
+  </div>
+
+  <div class="filter-wrap">
+    <p class="filter-title">Filter</p>
+    <div id="filter-bar" class="filter-bar"></div>
+  </div>
+
+  <div id="session-panel" class="session-panel" hidden>
+    <label>Countdown
+      <select id="timer-select">
+        <option value="3">3 seconds</option>
+        <option value="5">5 seconds</option>
+        <option value="10">10 seconds</option>
+      </select>
+    </label>
+    <label>Photos
+      <select id="count-select">
+        <option value="3">3 photos</option>
+        <option value="4" selected>4 photos</option>
+      </select>
+    </label>
+    <button id="capture-btn" class="btn btn-primary">Take Photos</button>
+  </div>
+
+  <div id="results" class="results" hidden>
+    <h2>Your photos</h2>
+    <div id="thumbs" class="thumbs"></div>
+
+    <h2>Style your strip</h2>
+    <div class="builder">
+      <div>
+        <p class="opt-title">Layout</p>
+        <div id="layout-opts" class="chips"></div>
+      </div>
+      <div>
+        <p class="opt-title">Frame</p>
+        <div id="frame-opts" class="chips"></div>
+      </div>
+      <div>
+        <p class="opt-title">Background colour</p>
+        <div id="bg-opts" class="swatches"></div>
+      </div>
+      <div>
+        <p class="opt-title">Text</p>
+        <div class="text-row">
+          <input id="text-input" type="text" maxlength="24" placeholder="Your caption">
+          <label class="check"><input id="date-check" type="checkbox" checked> Show date</label>
+        </div>
+      </div>
+     
+<!-- STICKERS -->
+<div class="sub-block">
+  <p class="opt-title">Choose your stickers</p>
+  <div id="sticker-opts" class="chips"></div>
+
+  <p class="opt-title">Sticker colours</p>
+  <div id="sticker-colors" class="swatches"></div>
+
+  <p class="opt-title">Sticker size</p>
+  <div class="slider-row">
+    <span>Size</span>
+    <input id="sticker-size" type="range"
+           min="5" max="35" value="14">
+  </div>
+
+  <div class="booth-controls">
+    <button id="remove-sticker" class="mini-btn">
+      Remove selected
+    </button>
+    <button id="clear-stickers" class="mini-btn">
+      Clear all
+    </button>
+  </div>
+</div>
+
+<!-- PHOTO ADJUSTMENTS -->
+<div class="sub-block">
+  <p class="opt-title">Select a photo</p>
+  <div id="photo-opts" class="chips"></div>
+
+  <p class="opt-title">Rotate photo</p>
+  <div class="booth-controls">
+    <button id="rotate-left" class="mini-btn">↶ Rotate left</button>
+    <button id="rotate-right" class="mini-btn">↷ Rotate right</button>
+    <button id="reset-photo" class="mini-btn">Reset</button>
+  </div>
+
+  <p class="opt-title">Crop and position</p>
+
+  <div class="slider-row">
+    <span>Zoom</span>
+    <input id="zoom-range" type="range"
+           min="1" max="2.5" step="0.05" value="1">
+  </div>
+
+  <div class="slider-row">
+    <span>Move horizontally</span>
+    <input id="panx-range" type="range"
+           min="-1" max="1" step="0.05" value="0">
+  </div>
+
+  <div class="slider-row">
+    <span>Move vertically</span>
+    <input id="pany-range" type="range"
+           min="-1" max="1" step="0.05" value="0">
+  </div>
+</div>
+
+</div>
+    </div>
+
+    <canvas id="strip-canvas" class="strip-canvas"></canvas>
+
+    <div class="booth-controls">
+  <button id="download-btn" class="btn btn-primary">
+    ↓ Download Photo Strip
+  </button>
+
+  <button id="retake-btn" class="btn btn-ghost">
+    Retake All
+  </button>
+</div>
+    <p class="note">Your memories, your style. Make it yours!</p>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/filters.js') }}"></script>
+<script src="{{ url_for('static', filename='js/strip.js') }}"></script>
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+{% endblock %}
