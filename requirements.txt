@@ -1,3 +1,7 @@
 Flask
 Pillow
 opencv-python-headless
+Flask
+Pillow
+opencv-python-headless
+gunicorn

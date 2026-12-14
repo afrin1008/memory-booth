@@ -16,20 +16,45 @@ from PIL import Image, UnidentifiedImageError
 # APP CONFIGURATION
 # =========================
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 app = Flask(__name__)
 
-app.config["SECRET_KEY"] = "change-this-later"
+# Set a strong SECRET_KEY in Railway Variables before going public.
+app.config["SECRET_KEY"] = os.environ.get(
+    "SECRET_KEY", "local-development-only-change-me"
+)
+
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 
-DATABASE = "photo_wall.db"
+# Railway: set UPLOAD_FOLDER=/app/static/uploads
+UPLOAD_FOLDER = os.environ.get(
+    "UPLOAD_FOLDER",
+    os.path.join(BASE_DIR, "static", "uploads")
+)
 
-UPLOAD_FOLDER = os.path.join("static", "uploads")
+# Keep the database inside the persistent uploads directory.
+DATABASE = os.environ.get(
+    "DATABASE_PATH",
+    os.path.join(UPLOAD_FOLDER, "photo_wall.db")
+)
 
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(DATABASE)), exist_ok=True)
+
+
+# =========================
+# DATABASE CONNECTION
+# =========================
+
+def get_db_connection():
+    conn = sqlite3.connect(DATABASE)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
 # =========================
@@ -37,46 +62,46 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 # =========================
 
 def init_db():
+    conn = get_db_connection()
 
-    conn = sqlite3.connect(DATABASE)
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nickname TEXT NOT NULL,
+                caption TEXT,
+                image TEXT NOT NULL,
+                likes INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
 
-    # Memories table
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS memories (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nickname TEXT NOT NULL,
-            caption TEXT,
-            image TEXT NOT NULL,
-            likes INTEGER DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
+        columns = [
+            row["name"]
+            for row in conn.execute(
+                "PRAGMA table_info(memories)"
+            ).fetchall()
+        ]
 
-    # Add owner_id to existing database
-    columns = [
-        row[1] for row in conn.execute(
-            "PRAGMA table_info(memories)"
-        ).fetchall()
-    ]
+        if "owner_id" not in columns:
+            conn.execute(
+                "ALTER TABLE memories ADD COLUMN owner_id TEXT"
+            )
 
-    if "owner_id" not in columns:
-        conn.execute(
-            "ALTER TABLE memories ADD COLUMN owner_id TEXT"
-        )
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS memory_likes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                memory_id INTEGER NOT NULL,
+                visitor_id TEXT NOT NULL,
+                UNIQUE(memory_id, visitor_id),
+                FOREIGN KEY(memory_id) REFERENCES memories(id)
+            )
+        """)
 
-    # Likes table
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS memory_likes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            memory_id INTEGER NOT NULL,
-            visitor_id TEXT NOT NULL,
-            UNIQUE(memory_id, visitor_id),
-            FOREIGN KEY(memory_id) REFERENCES memories(id)
-        )
-    """)
+        conn.commit()
 
-    conn.commit()
-    conn.close()
+    finally:
+        conn.close()
 
 
 # =========================
@@ -84,7 +109,6 @@ def init_db():
 # =========================
 
 def allowed_file(filename):
-
     return (
         "." in filename
         and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -97,7 +121,6 @@ def allowed_file(filename):
 
 @app.route("/")
 def home():
-
     return render_template("index.html")
 
 
@@ -107,7 +130,6 @@ def home():
 
 @app.route("/booth")
 def booth():
-
     return render_template("booth.html")
 
 
@@ -120,91 +142,88 @@ def wall():
 
     if request.method == "POST":
 
-        # Check sharing consent
         if request.form.get("consent") != "on":
             return "Please agree before sharing your memory.", 400
 
-        # Get form information
         nickname = request.form.get("nickname", "").strip()
         caption = request.form.get("caption", "").strip()
         photo = request.files.get("photo")
 
-        # Validate nickname
         if not nickname or len(nickname) > 30:
             return "Please enter a nickname (maximum 30 characters).", 400
 
-        # Validate caption
         if len(caption) > 200:
             return "Caption must be 200 characters or fewer.", 400
 
-        # Check photo
         if not photo or photo.filename == "":
             return "Please choose a photo.", 400
 
-        # Check file extension
         if not allowed_file(photo.filename):
             return "Please upload PNG, JPG, JPEG or WebP.", 400
 
-        # Validate actual image
+        # Validate actual image content.
         try:
             photo.stream.seek(0)
-
             Image.open(photo.stream).verify()
-
             photo.stream.seek(0)
 
         except (UnidentifiedImageError, OSError, ValueError):
             return "That file is not a valid image.", 400
 
-        # Generate unique filename
         safe_name = secure_filename(photo.filename)
+
+        if "." not in safe_name:
+            return "Invalid image filename.", 400
 
         extension = safe_name.rsplit(".", 1)[1].lower()
 
-        filename = f"{uuid.uuid4().hex}.{extension}"
+        if extension not in ALLOWED_EXTENSIONS:
+            return "Invalid image extension.", 400
 
+        filename = f"{uuid.uuid4().hex}.{extension}"
         filepath = os.path.join(UPLOAD_FOLDER, filename)
 
         photo.save(filepath)
 
-        # Give browser session an owner ID
         owner_id = session.setdefault(
             "owner_id",
             uuid.uuid4().hex
         )
 
-        # Save memory to database
-        conn = sqlite3.connect(DATABASE)
+        conn = get_db_connection()
 
-        conn.execute(
-            """
-            INSERT INTO memories
-            (nickname, caption, image, owner_id)
-            VALUES (?, ?, ?, ?)
-            """,
-            (nickname, caption, filename, owner_id)
-        )
+        try:
+            conn.execute(
+                """
+                INSERT INTO memories
+                (nickname, caption, image, owner_id)
+                VALUES (?, ?, ?, ?)
+                """,
+                (nickname, caption, filename, owner_id)
+            )
+            conn.commit()
 
-        conn.commit()
-        conn.close()
+        except Exception:
+            if os.path.exists(filepath):
+                os.remove(filepath)
+            raise
+
+        finally:
+            conn.close()
 
         return redirect(url_for("wall"))
 
-    # Display memories
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
 
-    conn.row_factory = sqlite3.Row
+    try:
+        memories = conn.execute(
+            "SELECT * FROM memories ORDER BY created_at DESC"
+        ).fetchall()
 
-    memories = conn.execute(
-        "SELECT * FROM memories ORDER BY created_at DESC"
-    ).fetchall()
+    finally:
+        conn.close()
 
-    conn.close()
-
-    return render_template(
-        "wall.html",
-        memories=memories
-    )
+    return render_template("wall.html", memories=memories)
 
 
 # =========================
@@ -214,50 +233,45 @@ def wall():
 @app.route("/like/<int:memory_id>", methods=["POST"])
 def like_memory(memory_id):
 
-    # Give browser session a visitor ID
     visitor_id = session.setdefault(
         "visitor_id",
         uuid.uuid4().hex
     )
 
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
 
-    # Check if memory exists
-    memory = conn.execute(
-        "SELECT id FROM memories WHERE id = ?",
-        (memory_id,)
-    ).fetchone()
-
-    if memory is None:
-
-        conn.close()
-
-        return "Memory not found.", 404
-
-    # Save like only once per browser session
-    cursor = conn.execute(
-        """
-        INSERT OR IGNORE INTO memory_likes
-        (memory_id, visitor_id)
-        VALUES (?, ?)
-        """,
-        (memory_id, visitor_id)
-    )
-
-    # Increase likes only for new likes
-    if cursor.rowcount:
-
-        conn.execute(
-            """
-            UPDATE memories
-            SET likes = likes + 1
-            WHERE id = ?
-            """,
+    try:
+        memory = conn.execute(
+            "SELECT id FROM memories WHERE id = ?",
             (memory_id,)
+        ).fetchone()
+
+        if memory is None:
+            return "Memory not found.", 404
+
+        cursor = conn.execute(
+            """
+            INSERT OR IGNORE INTO memory_likes
+            (memory_id, visitor_id)
+            VALUES (?, ?)
+            """,
+            (memory_id, visitor_id)
         )
 
-    conn.commit()
-    conn.close()
+        if cursor.rowcount:
+            conn.execute(
+                """
+                UPDATE memories
+                SET likes = likes + 1
+                WHERE id = ?
+                """,
+                (memory_id,)
+            )
+
+        conn.commit()
+
+    finally:
+        conn.close()
 
     return redirect(url_for("wall"))
 
@@ -269,50 +283,45 @@ def like_memory(memory_id):
 @app.route("/delete/<int:memory_id>", methods=["POST"])
 def delete_memory(memory_id):
 
-    # Check owner
     owner_id = session.get("owner_id")
 
     if not owner_id:
         return "You cannot delete this memory.", 403
 
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
 
-    # Find memory belonging to this owner
-    memory = conn.execute(
-        """
-        SELECT image FROM memories
-        WHERE id = ? AND owner_id = ?
-        """,
-        (memory_id, owner_id)
-    ).fetchone()
+    try:
+        memory = conn.execute(
+            """
+            SELECT image FROM memories
+            WHERE id = ? AND owner_id = ?
+            """,
+            (memory_id, owner_id)
+        ).fetchone()
 
-    if memory is None:
+        if memory is None:
+            return "Memory not found or you do not own it.", 403
 
+        filename = memory["image"]
+
+        conn.execute(
+            "DELETE FROM memory_likes WHERE memory_id = ?",
+            (memory_id,)
+        )
+
+        conn.execute(
+            """
+            DELETE FROM memories
+            WHERE id = ? AND owner_id = ?
+            """,
+            (memory_id, owner_id)
+        )
+
+        conn.commit()
+
+    finally:
         conn.close()
 
-        return "Memory not found or you do not own it.", 403
-
-    filename = memory[0]
-
-    # Delete likes
-    conn.execute(
-        "DELETE FROM memory_likes WHERE memory_id = ?",
-        (memory_id,)
-    )
-
-    # Delete memory
-    conn.execute(
-        """
-        DELETE FROM memories
-        WHERE id = ? AND owner_id = ?
-        """,
-        (memory_id, owner_id)
-    )
-
-    conn.commit()
-    conn.close()
-
-    # Delete uploaded image
     filepath = os.path.join(UPLOAD_FOLDER, filename)
 
     if os.path.exists(filepath):
@@ -322,41 +331,16 @@ def delete_memory(memory_id):
 
 
 # =========================
-# RUN APPLICATION
+# INITIALIZE DATABASE
+# =========================
+
+# This runs when Flask/Gunicorn imports this module.
+init_db()
+
+
+# =========================
+# RUN APPLICATION LOCALLY
 # =========================
 
 if __name__ == "__main__":
-
-    init_db()
-
     app.run(debug=True)
-@app.route("/like/<int:memory_id>", methods=["POST"])
-def like_memory(memory_id):
-    visitor_id = session.setdefault("visitor_id", uuid.uuid4().hex)
-
-    conn = sqlite3.connect(DATABASE)
-
-    memory = conn.execute(
-        "SELECT id FROM memories WHERE id = ?", (memory_id,)
-    ).fetchone()
-
-    if memory is None:
-        conn.close()
-        return "Memory not found.", 404
-
-    cursor = conn.execute(
-        """INSERT OR IGNORE INTO memory_likes
-        (memory_id, visitor_id) VALUES (?, ?)""",
-        (memory_id, visitor_id)
-    )
-
-    if cursor.rowcount:
-        conn.execute(
-            "UPDATE memories SET likes = likes + 1 WHERE id = ?",
-            (memory_id,)
-        )
-
-    conn.commit()
-    conn.close()
-
-    return redirect(url_for("wall"))
